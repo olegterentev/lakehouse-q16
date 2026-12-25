@@ -44,10 +44,17 @@ def active_files(schema, table):
     return query(f'SELECT file_path, file_size_in_bytes FROM lake.{schema}."{table}$files"')
 
 
-def materialize(schema, table, fmt, codec, select):
+def create_table(schema, table, fmt, codec, select):
     name = f"lake.{schema}.{table}"
     statement = f"CREATE TABLE {name} WITH (format='{fmt}', compression_codec='{codec}') AS\n"
     _, elapsed, query_id = execute(statement + select)
+    return dict(schema=schema, table=table, format=fmt, codec=codec,
+                write_ms=elapsed, query_id=query_id)
+
+
+def describe(record):
+    schema, table = record["schema"], record["table"]
+    name = f"lake.{schema}.{table}"
     rows = query(f"SELECT count(*) FROM {name}")[0][0]
     files = active_files(schema, table)
     total = sum(size for _, size in files)
@@ -55,13 +62,33 @@ def materialize(schema, table, fmt, codec, select):
     root = urlparse(files[0][0]).path.lstrip("/").rsplit("/data/", 1)[0]
     pages = s3.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=root + "/metadata/")
     meta = sum(item["Size"] for page in pages for item in page.get("Contents", []))
-    print(name, rows, "rows,", total, "bytes,", elapsed, "ms")
-    return dict(schema=schema, table=table, format=fmt, codec=codec, rows=rows,
-                files=len(files), data_bytes=total, metadata_bytes=meta,
-                write_ms=elapsed, query_id=query_id)
+    print(name, rows, "rows,", total, "bytes")
+    return dict(**record, rows=rows, files=len(files), data_bytes=total, metadata_bytes=meta)
 
 
-def benchmark(expected, tables):
+def load_bronze():
+    # Повторный запуск в занятой схеме прервётся до создания или удаления таблиц.
+    for schema, _, _ in CONFIGS:
+        query(f"CREATE SCHEMA lake.{schema}")
+    writes = []
+    for cycle in range(len(CONFIGS) + 1):
+        offset = cycle % len(CONFIGS)
+        current = []
+        for position, (schema, fmt, codec) in enumerate(CONFIGS[offset:] + CONFIGS[:offset], 1):
+            batch = [create_table(schema, table, fmt, codec, f"SELECT {cols} FROM tpch.sf1.{table}")
+                     for table, cols in COLUMNS.items()]
+            writes.extend(dict(round=cycle, position=position, **r) for r in batch)
+            current.extend(batch)
+            print("CTAS", cycle, schema, sum(r["write_ms"] for r in batch), "ms")
+        if cycle < len(CONFIGS):
+            # Удаляем только созданные в этом круге временные копии. Время очистки не измеряем.
+            for record in current:
+                query(f"DROP TABLE lake.{record['schema']}.{record['table']}")
+    save("writes.csv", writes)
+    return [describe(record) for record in current], writes
+
+
+def benchmark(expected, tables, writes):
     samples = []
     # Циклический сдвиг меняет порядок обхода. Нулевой круг — прогрев.
     for i in range(6):
@@ -77,10 +104,15 @@ def benchmark(expected, tables):
     for schema, fmt, codec in CONFIGS:
         items = [t for t in tables if t["schema"] == schema]
         times = [s["time_ms"] for s in samples if s["schema"] == schema]
+        totals = [sum(w["write_ms"] for w in writes if w["schema"] == schema and w["round"] == i)
+                  for i in range(len(CONFIGS) + 1)]
+        data_bytes = sum(t["data_bytes"] for t in items)
+        meta_bytes = sum(t["metadata_bytes"] for t in items)
         summary.append(dict(schema=schema, format=fmt, codec=codec,
-                            data_bytes=sum(t["data_bytes"] for t in items),
-                            metadata_bytes=sum(t["metadata_bytes"] for t in items),
-                            write_ms=sum(t["write_ms"] for t in items),
+                            data_bytes=data_bytes, metadata_bytes=meta_bytes,
+                            metadata_pct=round(100 * meta_bytes / data_bytes, 2),
+                            write_warmup_ms=totals[0], write_median_ms=statistics.median(totals[1:]),
+                            write_min_ms=min(totals[1:]), write_max_ms=max(totals[1:]),
                             warmup_ms=times[0], median_ms=statistics.median(times[1:]),
                             min_ms=min(times[1:]), max_ms=max(times[1:])))
     save("benchmark.csv", summary)
@@ -103,9 +135,15 @@ def duckdb_check(expected):
                 files.append(str(dest))
             db.read_parquet(files).create_view(table)
             counts[table] = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-        print("DuckDB", duckdb.__version__, "Bronze:", counts)
+        output = [f"DuckDB {duckdb.__version__} | MinIO -> Bronze"]
+        output.extend(f"SELECT count(*) FROM {table};  {rows}" for table, rows in counts.items())
         result = db.execute(sql("q16").format(source="main")).fetchall()
         equivalent([list(row) for row in result], expected, "DuckDB")
+        output.append(f"Q16: {len(result)} groups matched Trino")
+        output.append(f"First row: {result[0]}")
+        transcript = "\n".join(output)
+        print(transcript)
+        (OUT / "duckdb.txt").write_text(transcript + "\n", encoding="utf-8")
     return dict(version=duckdb.__version__, rows=counts, matched_groups=len(result))
 
 
@@ -140,16 +178,11 @@ def main():
     if not reference:
         raise ValueError("Пустой ответ TPC-H")
     print("TPC-H SF1:", len(reference), "groups", reference[:3])
-    tables = []
-    for schema, fmt, codec in CONFIGS:
-        query(f"CREATE SCHEMA lake.{schema}")
-        for table, columns in COLUMNS.items():
-            statement = f"SELECT {columns} FROM tpch.sf1.{table}"
-            tables.append(materialize(schema, table, fmt, codec, statement))
-    benchmark(reference, tables)
+    tables, writes = load_bronze()
+    benchmark(reference, tables, writes)
     for schema, table in [("silver", "offers"), ("gold", "q16")]:
         query(f"CREATE SCHEMA lake.{schema}")
-        tables.append(materialize(schema, table, "PARQUET", "ZSTD", sql(schema)))
+        tables.append(describe(create_table(schema, table, "PARQUET", "ZSTD", sql(schema))))
     save("tables.csv", tables)
     gold = query("SELECT * FROM lake.gold.q16" + ORDER)
     equivalent(gold, reference, "Gold")

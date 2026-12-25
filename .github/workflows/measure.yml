@@ -42,6 +42,7 @@ jobs:
         run: |
           docker compose build lab
           docker compose run --rm lab
+          python3 tests/check_results.py
       - name: Проверка контейнеров
         if: always()
         run: docker compose ps -a --format 'table {{.Service}}\t{{.Image}}\t{{.State}}' | tee results/services.txt

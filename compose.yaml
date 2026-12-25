@@ -1,0 +1,75 @@
+name: q16
+x-catalog: &catalog
+  image: quay.io/lakekeeper/catalog:v0.9.4
+  environment:
+    LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://postgres:${PG_PASSWORD:?run prepare.py}@db:5432/postgres
+    LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://postgres:${PG_PASSWORD}@db:5432/postgres
+    LAKEKEEPER__PG_ENCRYPTION_KEY: ${CATALOG_KEY:?run prepare.py}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      retries: 30
+  migrate:
+    <<: *catalog
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+  catalog:
+    <<: *catalog
+    command: ["serve"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 3s
+      retries: 30
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: q16storage
+      MINIO_ROOT_PASSWORD: ${S3_PASSWORD:?run prepare.py}
+    volumes:
+      - objects:/data
+  trino:
+    image: trinodb/trino:482
+    environment:
+      S3_PASSWORD: ${S3_PASSWORD}
+      JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=4"
+    volumes:
+      - ./trino/lake.properties:/etc/trino/catalog/lake.properties:ro
+      - ./trino/tpch.properties:/etc/trino/catalog/tpch.properties:ro
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      catalog:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/v1/info"]
+      start_period: 30s
+      interval: 5s
+      retries: 40
+  lab:
+    build: .
+    environment:
+      S3_PASSWORD: ${S3_PASSWORD}
+    depends_on:
+      trino:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    volumes:
+      - ./results:/lab/results
+volumes:
+  pgdata:
+  objects:

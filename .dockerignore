@@ -1,0 +1,6 @@
+*
+!run.py
+!check.py
+!storage.py
+!sql/
+!sql/*.sql

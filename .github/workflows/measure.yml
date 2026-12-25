@@ -1,0 +1,44 @@
+name: Проверка Q16
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.py'
+      - 'sql/**'
+      - 'trino/**'
+      - 'Dockerfile'
+      - 'compose.yaml'
+      - '.dockerignore'
+      - '.github/workflows/measure.yml'
+permissions:
+  contents: read
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Подготовка
+        run: |
+          python3 prepare.py
+          docker compose config --quiet
+          docker compose version
+          nproc
+          free -h
+      - name: Запуск стенда и измерения
+        run: docker compose run --build --rm lab
+      - name: Проверка контейнеров
+        if: always()
+        run: docker compose ps -a --format 'table {{.Service}}\t{{.Image}}\t{{.State}}' | tee results/services.txt
+      - name: Диагностика
+        if: failure()
+        run: docker compose logs --tail 40 trino catalog migrate | sed -E 's#postgresql://[^ ]+#***#g'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measurements
+          path: results/
+      - name: Остановка стенда
+        if: always()
+        run: docker compose down

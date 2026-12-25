@@ -1,0 +1,5 @@
+schema,format,codec,data_bytes,metadata_bytes,write_ms,warmup_ms,median_ms,min_ms,max_ms
+bronze_pg,PARQUET,GZIP,3245050,202740,2955,1312,378,360,447
+bronze_oz,ORC,ZSTD,2044552,202794,1344,762,385,342,519
+bronze_og,ORC,GZIP,1855760,202160,1105,545,387,364,446
+bronze,PARQUET,ZSTD,3119304,202287,1139,494,370,331,413

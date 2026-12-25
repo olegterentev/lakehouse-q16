@@ -1,0 +1,6 @@
+SERVICE   IMAGE                               STATE
+catalog   quay.io/lakekeeper/catalog:v0.9.4   running
+db        postgres:17-alpine                  running
+migrate   quay.io/lakekeeper/catalog:v0.9.4   exited
+minio     q16-minio                           running
+trino     trinodb/trino:482                   running

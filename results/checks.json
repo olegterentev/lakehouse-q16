@@ -1,0 +1,23 @@
+{
+  "trino": "482",
+  "scale": "sf1",
+  "groups": 18314,
+  "sha256": "4a5ff558f9ba921db749f1cedf68e19cd786b7925838045f8f21485ebed28c13",
+  "duckdb": {
+    "version": "1.4.4",
+    "rows": {
+      "part": 200000,
+      "partsupp": 800000,
+      "supplier": 10000
+    },
+    "matched_groups": 18314
+  },
+  "silver": {
+    "snapshot": "3499652094360062045",
+    "before": 118274,
+    "null_after_rename": 118274,
+    "after_insert": 118275,
+    "time_travel": 118274,
+    "after_rollback": 118274
+  }
+}

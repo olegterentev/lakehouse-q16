@@ -7,7 +7,8 @@
 ```sh
 python prepare.py
 docker compose config --quiet
-docker compose run --build --rm lab
+docker compose build
+docker compose run --rm lab
 docker compose ps -a
 ```
 

@@ -1,0 +1,41 @@
+{
+  "os": "Windows",
+  "python": "3.13.17",
+  "duckdb": "2.0.1",
+  "pyiceberg": "0.12.0",
+  "catalog": "SQLite",
+  "scale": "sf1",
+  "tables": {
+    "bronze.part": {
+      "rows": 200000,
+      "files": 1,
+      "data_bytes": 1069760,
+      "snapshot": "1009704582634032990"
+    },
+    "bronze.partsupp": {
+      "rows": 800000,
+      "files": 1,
+      "data_bytes": 2957862,
+      "snapshot": "8398383638224069488"
+    },
+    "bronze.supplier": {
+      "rows": 10000,
+      "files": 1,
+      "data_bytes": 221867,
+      "snapshot": "263002003212494080"
+    },
+    "silver.offers": {
+      "rows": 118274,
+      "files": 1,
+      "data_bytes": 632557,
+      "snapshot": "8660597411080673502"
+    },
+    "gold.q16": {
+      "rows": 18314,
+      "files": 1,
+      "data_bytes": 41749,
+      "snapshot": "493534040745412370"
+    }
+  },
+  "matched_groups": 18314
+}

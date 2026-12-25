@@ -1,0 +1,6 @@
+DuckDB 1.4.4 | MinIO -> Bronze
+SELECT count(*) FROM part;  200000
+SELECT count(*) FROM partsupp;  800000
+SELECT count(*) FROM supplier;  10000
+Q16: 18314 groups matched Trino
+First row: ('Brand#41', 'MEDIUM BRUSHED TIN', 3, 28)

@@ -2,7 +2,7 @@
 
 Вариант 4. Сколько поставщиков предлагают детали одного бренда, типа и размера, если убрать поставщиков с жалобами?
 
-**[Отчёт](отчет.md)** · [Итоговая витрина](results/q16.csv) · [Замеры](results/benchmark.csv) · [Протокол запуска](https://github.com/olegterentev/lakehouse-q16/actions/runs/51773174507)
+**[Отчёт](отчет.md)** · [Итоговая витрина](results/q16.csv) · [Замеры](results/benchmark.csv) · [Протокол запуска](https://github.com/olegterentev/lakehouse-q16/actions/runs/51775141798)
 
 На масштабе SF1 получилось 18 314 групп. На первом месте — **Brand#41, MEDIUM BRUSHED TIN, размер 3 — 28 поставщиков**. Данные брались из коннектора TPC-H в Trino.
 
@@ -20,7 +20,7 @@
 python tests/check_results.py
 ```
 
-Команда проверит порядок и уникальность групп, контрольную сумму CSV, сводку по 24 запускам и числа до и после отката. Для независимого пересчёта на DuckDB без Docker в отдельном виртуальном окружении:
+Команда проверит порядок и уникальность групп, контрольную сумму CSV, сводку по 60 операциям записи Bronze и 24 запускам Q16 и числа до и после отката. Для независимого пересчёта на DuckDB без Docker в отдельном виртуальном окружении:
 
 ```sh
 python -m pip install duckdb==2.0.1
@@ -30,7 +30,19 @@ python tests/verify_sf1.py
 
 Первому запуску нужен интернет для расширения `tpch`. [check.py](check.py) проверяет граничные случаи на шести деталях. [verify_sf1.py](tests/verify_sf1.py) генерирует весь SF1 и сверяет данные с эталонным запросом DuckDB и CSV из репозитория.
 
-## Запуск стенда
+## Локальный Lakehouse без Docker
+
+Для запуска в Windows я использовал Python 3.13 в отдельном виртуальном окружении. Из папки проекта в PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r local/requirements.txt
+.\.venv\Scripts\python.exe local/build.py
+```
+
+[Скрипт](local/build.py) создаёт каталог Iceberg в SQLite и пять таблиц на диске в новой папке `work/sf1-…`. DuckDB генерирует TPC-H, затем читает данные каждого слоя через PyIceberg. После закрытия базы в памяти скрипт повторно открывает Gold с диска и сравнивает его с эталонным Q16 и [CSV Trino](results/q16.csv). [Протокол](results/local.json) содержит номера снимков, объёмы и число строк. Файлы таблиц остаются локально. Этот запуск не изменяет замеры Trino.
+
+## Запуск Docker-стенда с Trino
 
 Понадобятся Python 3, Docker с Compose v2 или новее и доступ к сети для загрузки образов и первой сборки MinIO. В Windows нужно запустить Docker Desktop в режиме Linux-контейнеров. Все команды выполняются в каталоге, где лежит [compose.yaml](compose.yaml).
 

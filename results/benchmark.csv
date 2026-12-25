@@ -1,5 +1,5 @@
-schema,format,codec,data_bytes,metadata_bytes,write_ms,warmup_ms,median_ms,min_ms,max_ms
-bronze_pg,PARQUET,GZIP,3245050,202740,2955,1312,378,360,447
-bronze_oz,ORC,ZSTD,2044552,202794,1344,762,385,342,519
-bronze_og,ORC,GZIP,1855760,202160,1105,545,387,364,446
-bronze,PARQUET,ZSTD,3119304,202287,1139,494,370,331,413
+schema,format,codec,data_bytes,metadata_bytes,metadata_pct,write_warmup_ms,write_median_ms,write_min_ms,write_max_ms,warmup_ms,median_ms,min_ms,max_ms
+bronze_pg,PARQUET,GZIP,3250693,202638,6.23,3295,1255.0,1218,1318,1674,442,403,569
+bronze_oz,ORC,ZSTD,2027353,202898,10.01,1715,947.5,889,1178,747,457,412,557
+bronze_og,ORC,GZIP,1847384,202778,10.98,1602,1041.5,944,1148,556,478,399,549
+bronze,PARQUET,ZSTD,3125634,203014,6.5,1288,1061.5,945,1105,565,392,369,614
